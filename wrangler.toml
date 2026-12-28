@@ -30,6 +30,9 @@ database_name = "aethexflow-studio"
 database_id = "cf92b595-7d1b-411d-8404-3410bc2fd387"
 migrations_dir = "migrations"
 
+[triggers]
+crons = ["* * * * *", "0 * * * *"]
+
 [ai]
 binding = "AI"
 

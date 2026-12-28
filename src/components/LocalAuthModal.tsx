@@ -10,10 +10,11 @@ interface LocalAuthModalProps {
 }
 
 export const LocalAuthModal: React.FC<LocalAuthModalProps> = ({ isOpen, onClose, defaultMode = 'login' }) => {
-  const { user, isLocked, loginUser, registerUser, unlockSession, authError, clearAuthError } = useAuth();
-  const [mode, setMode] = useState<'login' | 'register'>(defaultMode);
+  const { user, isLocked, loginUser, registerUser, unlockSession, resetPassword, authError, clearAuthError } = useAuth();
+  const [mode, setMode] = useState<'login' | 'register' | 'reset'>(defaultMode);
   const [username, setUsername] = useState<string>('');
   const [passkey, setPasskey] = useState<string>('');
+  const [recoveryCode,setRecoveryCode] = useState('');
   const [displayName, setDisplayName] = useState<string>('');
   const [ownerToken,setOwnerToken]=useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -33,6 +34,9 @@ export const LocalAuthModal: React.FC<LocalAuthModalProps> = ({ isOpen, onClose,
         if (!success) {
           throw new Error('Incorrect local passkey.');
         }
+        if (onClose) onClose();
+      } else if (mode === 'reset') {
+        await resetPassword(username,recoveryCode,passkey);
         if (onClose) onClose();
       } else if (mode === 'login') {
         await loginUser(username, passkey);
@@ -66,10 +70,10 @@ export const LocalAuthModal: React.FC<LocalAuthModalProps> = ({ isOpen, onClose,
             </div>
             <div>
               <h2 className="text-xl font-bold text-white tracking-wide">
-                {isLocked ? 'Vault Session Locked' : mode === 'login' ? 'Workspace sign in' : 'Create account'}
+                {isLocked ? 'Vault Session Locked' : mode === 'reset' ? 'Reset password' : mode === 'login' ? 'Sign in' : 'Create account'}
               </h2>
               <p className="text-xs text-gray-400">
-                {isLocked ? 'Enter your passkey to restore secure local state' : 'Sign in to your private workspace'}
+                {isLocked ? 'Enter your passkey to restore secure local state' : mode === 'reset' ? 'Use your saved account recovery code.' : 'Sign in is optional for everyday use.'}
               </p>
             </div>
           </div>
@@ -125,8 +129,9 @@ export const LocalAuthModal: React.FC<LocalAuthModalProps> = ({ isOpen, onClose,
             </div>
           )}
 
+          {!isLocked && mode==='reset' && <label className="block text-xs font-semibold text-gray-300">Recovery code<input type="password" required value={recoveryCode} onChange={e=>setRecoveryCode(e.target.value)} className="w-full mt-2 bg-black/50 border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white"/><span className="block mt-1 text-[10px] text-gray-400">Use the code generated in account settings. If you never saved one, contact the owner.</span></label>}
           <div>
-            <label className="block text-xs font-semibold text-gray-300 mb-1.5">Secure Passkey / Vault Key</label>
+            <label className="block text-xs font-semibold text-gray-300 mb-1.5">{mode==='reset'?'New password':'Password'}</label>
             <div className="relative">
               <KeyRound className="absolute left-3.5 top-3 w-4 h-4 text-gray-400" />
               <input
@@ -138,20 +143,21 @@ export const LocalAuthModal: React.FC<LocalAuthModalProps> = ({ isOpen, onClose,
                 className="w-full bg-black/50 border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-gray-500 focus:border-red-500 outline-none"
               />
             </div>
-            <p className="text-[10px] text-gray-500 mt-1">Minimum 10 characters. Password is hashed server-side.</p>
+            <p className="text-[10px] text-gray-500 mt-1">Minimum 10 characters.</p>
           </div>
 
-          {mode === "register" && <label className="block text-xs text-gray-400">Owner setup token (optional)<input type="password" value={ownerToken} onChange={e=>setOwnerToken(e.target.value)} className="w-full mt-1 p-2 bg-black/50 border border-white/10 rounded-lg" /></label>}
+          {!isLocked && mode === "register" && <label className="block text-xs text-gray-400">Owner setup token (optional)<input type="password" value={ownerToken} onChange={e=>setOwnerToken(e.target.value)} className="w-full mt-1 p-2 bg-black/50 border border-white/10 rounded-lg" /></label>}
           <button
             type="submit"
             disabled={busy}
             className="w-full bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded-xl py-3 text-xs font-semibold flex items-center justify-center space-x-2 shadow-lg shadow-red-600/30 transition-all mt-2"
           >
             {isLocked ? <Lock className="w-4 h-4" /> : mode === 'login' ? <LogIn className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
-            <span>{isLocked ? 'Unlock Session' : mode === 'login' ? 'Sign in' : 'Create account'}</span>
+            <span>{isLocked ? 'Unlock Session' : mode === 'reset' ? 'Reset password' : mode === 'login' ? 'Sign in' : 'Create account'}</span>
           </button>
         </form>
 
+        {!isLocked && mode==='login' && <button type="button" className="text-red-400 text-xs hover:underline mt-3" onClick={()=>{setMode('reset');setPasskey('');setErrorMsg(null)}}>Forgot password?</button>}
         {!isLocked && (
           <div className="mt-6 pt-4 border-t border-white/10 text-center">
             {mode === 'login' ? (

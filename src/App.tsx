@@ -59,8 +59,7 @@ export default function App() {
     signOutUser,
   } = useAuth();
 
-  const [ownerOpen,setOwnerOpen]=useState(false),[gatewayOpen,setGatewayOpen]=useState(false),[siteConfig,setSiteConfig]=useState<any>({}),[publicStatus,setPublicStatus]=useState<any>(null);
-  useEffect(()=>{api('/api/public/status').then(setPublicStatus).catch(()=>setPublicStatus({website:false}));},[]);
+  const [ownerOpen,setOwnerOpen]=useState(false),[gatewayOpen,setGatewayOpen]=useState(false),[siteConfig,setSiteConfig]=useState<any>({});
   useEffect(()=>{if(user)api('/api/site-config').then(setSiteConfig).catch(()=>{});},[user?.uid]);
   useEffect(()=>{const open=()=>{if(window.location.hash==='#control-vault-master' && isAdmin)setOwnerOpen(true)};open();window.addEventListener('hashchange',open);return()=>window.removeEventListener('hashchange',open)},[isAdmin]);
   const [activeTab, setActiveTab] = useState<NavTab>(()=>new URLSearchParams(location.search).has('connector')?'bots':'home');
@@ -254,13 +253,13 @@ export default function App() {
 
   return (
     <div
-      className={`min-h-screen flex w-full transition-colors duration-300 font-sans ${
+      className={`h-dvh overflow-hidden flex w-full transition-colors duration-300 font-sans ${
         isDark ? 'bg-[#0a0b0f] text-[#f1f3f9]' : 'bg-[#fafafa] text-neutral-900'
       }`}
     >
       {/* Desktop Sidebar */}
       {!isSidebarHidden && (
-        <div className="hidden md:block">
+        <div className="hidden md:block h-full shrink-0">
           <Sidebar
             activeTab={activeTab}
             onSelectTab={(tab) => {
@@ -279,7 +278,7 @@ export default function App() {
             className="fixed inset-0 bg-black/80 backdrop-blur-sm"
             onClick={() => setIsMobileMenuOpen(false)}
           />
-          <div className="relative z-10 w-72">
+          <div className="relative z-10 w-72 h-full">
             <Sidebar
               activeTab={activeTab}
               onSelectTab={(tab) => {
@@ -293,7 +292,7 @@ export default function App() {
       )}
 
       {/* Main App Content Viewport */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
         {/* Top Header Bar */}
         <header
           className={`h-16 px-4 sm:px-6 flex items-center justify-between border-b shrink-0 backdrop-blur-xl z-20 ${
@@ -343,6 +342,7 @@ export default function App() {
               <Download className="w-3.5 h-3.5" />
               <span>Download Aethi</span>
             </button>
+            <button type="button" onClick={() => setActiveTab("tools")} className={`px-3 py-1.5 rounded-xl border text-xs font-semibold shrink-0 ${isDark?"border-neutral-700 text-neutral-200 hover:bg-neutral-800":"border-neutral-200 text-neutral-800 hover:bg-neutral-100"}`} title="Open tools">Tools</button>
 
             <button
               type="button"
@@ -362,7 +362,7 @@ export default function App() {
               )}
             </button>
 
-            {user ? (
+            {user && !user.isGuest ? (
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -406,7 +406,7 @@ export default function App() {
         </header>
 
         {/* Dynamic Main Body Content */}
-        <main className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 relative">
+        <main className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-8 py-6 relative">
           <AnimatePresence mode="wait">
             <motion.div
               key={activeTab}
@@ -416,7 +416,7 @@ export default function App() {
               transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
               className="w-full h-full"
             >
-              {activeTab==='home'&&publicStatus&&<div className="text-xs flex flex-wrap gap-4 mb-3 text-neutral-500"><span className={publicStatus.website?'text-emerald-600':'text-amber-600'}>{publicStatus.website?'Site online':'Connection unavailable'}</span><span>{publicStatus.maintenance?'Maintenance':'Workspace available'}</span><span>{publicStatus.aiConfigured?'AI configured — live access depends on provider':'AI setup required'}</span></div>}{!user&&<div className="mb-4 p-3 border rounded-xl text-sm flex flex-wrap gap-2 items-center justify-between"><span>Browser tools are available without an account. Sign in for AI, connectors and device tasks.</span><button onClick={openSignIn} className="text-red-500 font-semibold">Sign in</button></div>}{siteConfig.maintenanceMode&&<p className="mb-3 text-sm text-amber-600">Maintenance in progress. Browser tools remain available.</p>}{siteConfig.announcementBanner&&<div className="mb-3 p-3 rounded-xl border border-amber-500/30 text-sm">{siteConfig.announcementBanner}</div>}
+              {siteConfig.maintenanceMode&&<p className="mb-3 text-sm text-amber-600">Maintenance in progress. Browser tools remain available.</p>}{siteConfig.announcementBanner&&<div className="mb-3 p-3 rounded-xl border border-amber-500/30 text-sm">{siteConfig.announcementBanner}</div>}
               {activeTab === 'home' && (
                 <HomeDashboard
                   tools={tools}

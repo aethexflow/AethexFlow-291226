@@ -171,3 +171,25 @@ test('website packet, ZIP, private uploads, policies, async AI, budgets, contact
   assert.equal((await http('/api/budget',{cookie:a.cookie})).data.unitsUsed,2);
  }finally{globalThis.fetch=original;delete env.AI;delete env.YOUTUBE_API_KEY;delete env.CONNECTOR_ENCRYPTION_KEY;delete env.AUTH_PEPPER;}
 });
+
+test('guest chat dispatches without sign-in, owner stays private, recovery code resets once',async()=>{
+ const guest=await http('/api/auth/guest',{method:'POST',body:{}});assert.equal(guest.status,200);assert.equal(guest.data.user.isGuest,true);assert.equal(guest.data.user.role,'member');
+ assert.equal((await http('/api/admin/state',{cookie:guest.cookie})).status,403);
+ assert.equal((await http('/api/auth/recovery-key',{method:'POST',cookie:guest.cookie,body:{}})).status,400);
+ const same=await http('/api/auth/guest',{method:'POST',cookie:guest.cookie,body:{}});assert.equal(same.data.user.uid,guest.data.user.uid);
+ const other=await http('/api/auth/guest',{method:'POST',body:{}});assert.notEqual(other.data.user.uid,guest.data.user.uid);
+ env.AI={run:async()=>({candidates:[{content:{parts:[{text:'Guest AI reply'}]}}]})};
+ try{
+  const pending=[];
+  const response=await worker.fetch(new Request('https://test.invalid/api/ai/jobs',{method:'POST',headers:{Cookie:guest.cookie,'Content-Type':'application/json'},body:JSON.stringify({kind:'chat',input:{message:'Hello',providerProfile:'hydrogen-cf',threadId:'guest-thread',hydrogenOptions:{search:false}}})}),env,{waitUntil:p=>pending.push(p)});
+  assert.equal(response.status,202);const {job}=await response.json();assert.equal(pending.length,1);await Promise.all(pending);
+  const result=await http('/api/ai/jobs?id='+job.id,{cookie:guest.cookie});assert.equal(result.data.job.status,'completed');assert.equal(result.data.job.result.text,'Guest AI reply');
+  assert.equal((await http('/api/ai/jobs?id='+job.id,{cookie:other.cookie})).status,404);
+ }finally{delete env.AI}
+ const member=await http('/api/auth/register',{method:'POST',body:{username:'recovery-member',passkey:'Old-passphrase-123'}});assert.equal(member.status,200);
+ const key=await http('/api/auth/recovery-key',{method:'POST',cookie:member.cookie,body:{}});assert.equal(key.status,200);assert.match(key.data.recoveryCode,/^[a-f0-9]{64}$/);
+ const reset=await http('/api/auth/reset',{method:'POST',body:{username:'recovery-member',recoveryCode:key.data.recoveryCode,passkey:'New-passphrase-456'}});assert.equal(reset.status,200);
+ assert.equal((await http('/api/auth/me',{cookie:member.cookie})).data.user,null);
+ assert.equal((await http('/api/auth/reset',{method:'POST',body:{username:'recovery-member',recoveryCode:key.data.recoveryCode,passkey:'Another-passphrase-789'}})).status,400);
+ assert.equal((await http('/api/auth/login',{method:'POST',body:{username:'recovery-member',passkey:'New-passphrase-456'}})).status,200);
+});

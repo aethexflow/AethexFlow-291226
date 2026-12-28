@@ -1,4 +1,4 @@
-import {HydrogenControls, isHydrogen, type HydrogenOptions} from './HydrogenControls';
+import {HydrogenControls, isHydrogen, displayAIProfile, type HydrogenOptions} from './HydrogenControls';
 import { api, waitCommand,runAIJob,friendlyError } from '../utils/api';
 import { localStore } from '../utils/localStore';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
@@ -78,15 +78,7 @@ function buildWelcomeMessage(userName: string): ChatMessage {
   return {
     id: 'msg_welcome',
     role: 'assistant',
-    content: `Assalam-o-Alaikum, ${userName}! I am Aethi Copilot, your local-first workspace assistant. AI runs through the authenticated website; pair Aethi to execute local tasks.
-
-You can ask me to:
-- Launch any studio or tool (Video Studio, Workflow DAG, PDF Compressor, Crypto Vault)
-- Inspect local files including .zip archives, CSV, JSON, code, PDFs, images, and audio
-- Run live Web Monitor probes, AI Digests, or Data Normalizer automations
-- Save recent chat history in Cloudflare D1 and transfer sessions to Aethi on your device
-
-How can I assist your workflow today?`,
+    content: `Hello${userName && userName !== 'Creator' && userName !== 'Guest' ? `, ${userName}` : ''}! How can I help you today?`,
     timestamp: 'Ready',
     engine: 'aethexflow-engine',
   };
@@ -103,7 +95,7 @@ export const AIChatAssistant: React.FC<AIChatAssistantProps> = ({
   onLogActivity,
 }) => {
   const isDark = theme === 'dark';
-  const { user, profile,openSignIn } = useAuth();
+  const { user, profile, isAdmin, ensureGuest } = useAuth();
   const displayName = profile?.displayName || user?.displayName || 'Creator';
 
   const [deviceId] = useState<string>(() => getOrCreateDeviceId());
@@ -116,8 +108,8 @@ export const AIChatAssistant: React.FC<AIChatAssistantProps> = ({
   const [providerProfiles, setProviderProfiles] = useState<ProviderProfile[]>([
     {
       id: 'auto',
-      label: 'Website AI (automatic)',
-      description: 'Requires a configured website provider.',
+      label: 'AethexFlow Auto',
+      description: 'Automatic model selection.',
       available: false,
     },
   ]);
@@ -204,7 +196,7 @@ export const AIChatAssistant: React.FC<AIChatAssistantProps> = ({
     void fetchZeroTrustStatus(deviceId)
       .then((zt) => setZeroTrustStatus(zt))
       .catch(() => {});
-  }, [deviceId, refreshTitles]);
+  }, [deviceId, refreshTitles, user?.uid]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -247,7 +239,7 @@ export const AIChatAssistant: React.FC<AIChatAssistantProps> = ({
         {
           id: `note_sys_${Date.now()}`,
           role: 'assistant',
-          content: `Archived ${older.length} earlier messages into silent device context memory. Keeping the last 20 messages active.`,
+          content: `Earlier messages are available in your chat history.`,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           engine: 'aethi-bot',
         },
@@ -385,6 +377,7 @@ export const AIChatAssistant: React.FC<AIChatAssistantProps> = ({
 
   const handleFilesSelected = async (fileList: FileList | null) => {
     setNoticeBanner(null);
+    if(!user){try{await ensureGuest()}catch(e:any){setNoticeBanner({message:e.message});return}}
     const result = await processLocalFiles(fileList, attachments.length, selectedProfile);
     for (const msg of result.logs) {
       addLog('info', msg);
@@ -516,14 +509,14 @@ export const AIChatAssistant: React.FC<AIChatAssistantProps> = ({
     const slash=rawText.match(/^\/(help|status|json|clear|aethi|youtube)(?:\s+(.*))?$/i);
     if(slash&&slash[1].toLowerCase()!=='youtube'){
       setInputMessage('');const command=slash[1].toLowerCase();
-      if(command==='json'){setInspectorOpen(v=>!v);return}
+      if(command==='json'){if(isAdmin)setInspectorOpen(v=>!v);return}
       if(command==='clear'){handleNewChat();return}
       if(command==='aethi'){onExecuteSiteActions?.([{type:'navigate_tab',payload:{tab:'aethi-hub'}}]);return}
-      let content='/help — commands\n/status — site and AI status\n/json — packet inspector\n/clear — new conversation (history retained)\n/aethi — device hub\n/youtube <URL or query> — live video research';
-      if(command==='status'){try{const health=await api('/api/health');const state=user?await api('/api/budget'):null;content='Website online · '+health.version+(state?'\nDaily credits: '+state.unitsUsed+' / '+state.unitsLimit:'\nSign in to view your AI budget.')}catch(e:any){content=e.message}}
+      let content=isAdmin?'/help — commands\n/status — site and AI status\n/json — packet inspector\n/clear — new conversation\n/aethi — device hub\n/youtube <URL or query> — video research':'/clear — New chat\n/aethi — Device hub\n/youtube <URL or query> — Video research';
+      if(command==='status'&&isAdmin){try{const health=await api('/api/health');const state=user?await api('/api/budget'):null;content='Website online · '+health.version+(state?'\nDaily credits: '+state.unitsUsed+' / '+state.unitsLimit:'\nSign in to view your AI budget.')}catch(e:any){content=e.message}}
       setMessages(prev=>[...prev,{id:buildSafeDocId('cmd'),role:'assistant',content,timestamp:new Date().toLocaleTimeString()}]);return;
     }
-    if(!user){openSignIn();return}
+    if(!user){try{await ensureGuest()}catch(e:any){setNoticeBanner({message:e.message});return}}
 
 
     const userMsgId = buildSafeDocId('usr');
@@ -670,10 +663,10 @@ export const AIChatAssistant: React.FC<AIChatAssistantProps> = ({
                   isDark ? 'text-white' : 'text-neutral-900'
                 }`}
               >
-                {activeThreadTitle || 'Aethi Copilot'}
+                {activeThreadTitle || 'AethexFlow'}
               </h1>
               <p className="text-xs text-neutral-500 truncate">
-                AethexFlow Unified Engine · Multi-Provider Router · Zero-Trust On-Device Bridge
+                AI assistant
               </p>
             </div>
           </div>
@@ -698,28 +691,12 @@ export const AIChatAssistant: React.FC<AIChatAssistantProps> = ({
             >
               {providerProfiles.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.label}{p.available ? "" : " · unavailable"}
+                  {displayAIProfile(p.id)}{p.available ? "" : " · unavailable"}
                 </option>
               ))}
             </select>
             {isHydrogen(selectedProfile)&&<details className="text-xs shrink-0"><summary className="cursor-pointer px-2 py-1">Tuning</summary><div className="absolute z-40 right-5 max-w-[calc(100vw-2.5rem)] w-[520px] bg-white text-neutral-900 border border-neutral-300 shadow-xl rounded-xl p-4"><p className="text-xs mb-3 text-amber-700">Cloud selected. Your prompt and attachments are sent to the selected provider.</p><HydrogenControls value={hydrogenOptions} onChange={setHydrogenOptions}/></div></details>}
 
-            <button
-              type="button"
-              onClick={() => setShowZeroTrust((prev) => !prev)}
-              className={`px-3 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                showZeroTrust
-                  ? 'bg-emerald-600 text-white border-emerald-500'
-                  : isDark
-                  ? 'border-neutral-800 bg-neutral-900 text-neutral-300 hover:text-white'
-                  : 'border-neutral-200 bg-white text-neutral-700 hover:text-neutral-900'
-              }`}
-            >
-              <ShieldCheck
-                className={`w-3.5 h-3.5 ${showZeroTrust ? 'text-white' : 'text-emerald-500'}`}
-              />
-              <span>Zero-Trust</span>
-            </button>
 
             <button
               type="button"
@@ -749,21 +726,18 @@ export const AIChatAssistant: React.FC<AIChatAssistantProps> = ({
               <span className="hidden sm:inline">Voice</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setShowConsole((prev) => !prev)}
-              aria-label="Toggle Runtime Console"
-              className={`px-3 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                showConsole
-                  ? 'bg-red-600 text-white border-red-500'
-                  : isDark
-                  ? 'border-neutral-800 bg-neutral-900 text-neutral-300 hover:text-white'
-                  : 'border-neutral-200 bg-white text-neutral-700 hover:text-neutral-900'
-              }`}
-            >
-              <Terminal className="w-3.5 h-3.5" />
-              <span className="tabular-nums">Console ({consoleLogs.length})</span>
-            </button>
+            {isAdmin && <details className="relative text-xs shrink-0">
+              <summary className="cursor-pointer px-3 py-1.5 rounded-lg border border-neutral-500/30">Advanced</summary>
+              <div className={`absolute right-0 z-40 w-56 mt-2 rounded-xl border p-2 shadow-xl grid gap-1 ${isDark?'bg-neutral-900 border-neutral-700':'bg-white border-neutral-200'}`}>
+                <button type="button" className="p-2 text-left rounded-lg hover:bg-neutral-500/10" onClick={()=>setShowConsole(v=>!v)}>Runtime console</button>
+                <button type="button" className="p-2 text-left rounded-lg hover:bg-neutral-500/10" onClick={()=>setShowZeroTrust(v=>!v)}>Device verification</button>
+                <button type="button" className="p-2 text-left rounded-lg hover:bg-neutral-500/10" onClick={()=>setInspectorOpen(v=>!v)}>Packet inspector</button>
+                <button type="button" className="p-2 text-left rounded-lg hover:bg-neutral-500/10" onClick={()=>handleSend('Check /api/health with web monitor bot')}>Check service</button>
+                <button type="button" className="p-2 text-left rounded-lg hover:bg-neutral-500/10" onClick={()=>handleSend('Create a 10-second vertical short with title: "Release Cut"')}>Video short plan</button>
+                <button type="button" className="p-2 text-left rounded-lg hover:bg-neutral-500/10" onClick={()=>handleSend('Load conditional media pipeline workflow preset and open Workflow DAG')}>Workflow preset</button>
+                {['/help','/status','/json','/clear','/aethi','/youtube'].map(c=><button type="button" key={c} className="px-2 py-1 text-left hover:bg-neutral-500/10 rounded" onClick={()=>setInputMessage(c+' ')}>{c}</button>)}
+              </div>
+            </details>}
 
             <button
               type="button"
@@ -797,7 +771,7 @@ export const AIChatAssistant: React.FC<AIChatAssistantProps> = ({
         </div>
 
         {/* Collapsible Zero-Trust Device Framework Panel */}
-        {showZeroTrust && (
+        {isAdmin && showZeroTrust && (
           <ZeroTrustPanel
             theme={theme}
             status={zeroTrustStatus}
@@ -932,7 +906,7 @@ export const AIChatAssistant: React.FC<AIChatAssistantProps> = ({
                       })}
                     </div>
 
-                    {msg.model && <p className="mt-3 text-[10px] opacity-60">{msg.engine} · {msg.model}{msg.usage?.totalTokenCount ? " · "+String(msg.usage.totalTokenCount)+" tokens" : ""}</p>}
+                    {isAdmin && msg.model && <p className="mt-3 text-[10px] opacity-60">{msg.engine} · {msg.model}{msg.usage?.totalTokenCount ? " · "+String(msg.usage.totalTokenCount)+" tokens" : ""}</p>}
                     {msg.grounded!==undefined&&<p className="text-xs mt-2 text-neutral-500">{msg.grounded?'Live sources returned':'No live citations returned'}</p>}
                     {msg.searchNote&&<p className="text-xs mt-1 text-amber-600">{msg.searchNote}</p>}
                     {msg.keyMoments?.length ? <div className="mt-3 border rounded-xl p-3 space-y-2"><h4 className="font-semibold">Key moments · source timestamps</h4>{msg.keyMoments.map((m,i)=><a key={i} href={m.url} target="_blank" rel="noopener noreferrer" className="block underline text-sm"><span className="font-mono">{Math.floor(m.start/60)}:{String(Number((m.start%60).toFixed(3))).padStart(2,'0')}{m.end!==null?' – '+Math.floor(m.end/60)+':'+String(Number((m.end%60).toFixed(3))).padStart(2,'0'):''}</span> · {m.label} <span className="text-xs opacity-70">({m.source})</span></a>)}</div>:null}
@@ -1077,51 +1051,12 @@ export const AIChatAssistant: React.FC<AIChatAssistantProps> = ({
                     : 'bg-white border-neutral-200 text-neutral-700'
                 }`}
               >
-                {aiStatus==='queued'?'Queued — waiting for AI worker…':'Aethi Copilot is processing your request…'} {aiJob&&<button className="ml-3 text-red-500 underline" onClick={async()=>{try{await api('/api/ai/jobs/cancel',{id:aiJob})}catch(e:any){setNoticeBanner({message:e.message})}}}>Cancel</button>}
+                {aiStatus==='queued'?'Thinking…':'Thinking…'} {aiJob&&<button className="ml-3 text-red-500 underline" onClick={async()=>{try{await api('/api/ai/jobs/cancel',{id:aiJob})}catch(e:any){setNoticeBanner({message:e.message})}}}>Cancel</button>}
               </div>
             </div>
           )}
 
           <div ref={messagesEndRef} />
-        </div>
-
-        {/* Quick Actions Bar */}
-        <div className="flex flex-wrap gap-2 text-xs">
-          <button
-            type="button"
-            onClick={() => handleSend('Check /api/health with web monitor bot')}
-            className={`px-3 py-1.5 rounded-lg border text-xs font-medium whitespace-nowrap transition-colors ${
-              isDark
-                ? 'border-neutral-800 bg-neutral-900/60 hover:border-neutral-700 text-neutral-300 hover:text-white'
-                : 'border-neutral-200 bg-white hover:border-neutral-300 text-neutral-700 hover:text-neutral-900'
-            }`}
-          >
-            Probe /api/health
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSend('Create a 10-second vertical short with title: "Release Cut"')}
-            className={`px-3 py-1.5 rounded-lg border text-xs font-medium whitespace-nowrap transition-colors ${
-              isDark
-                ? 'border-neutral-800 bg-neutral-900/60 hover:border-neutral-700 text-neutral-300 hover:text-white'
-                : 'border-neutral-200 bg-white hover:border-neutral-300 text-neutral-700 hover:text-neutral-900'
-            }`}
-          >
-            Video Short Plan
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              handleSend('Load conditional media pipeline workflow preset and open Workflow DAG')
-            }
-            className={`px-3 py-1.5 rounded-lg border text-xs font-medium whitespace-nowrap transition-colors ${
-              isDark
-                ? 'border-neutral-800 bg-neutral-900/60 hover:border-neutral-700 text-neutral-300 hover:text-white'
-                : 'border-neutral-200 bg-white hover:border-neutral-300 text-neutral-700 hover:text-neutral-900'
-            }`}
-          >
-            Launch DAG Preset
-          </button>
         </div>
 
         {/* Hidden Audio Fallback Picker */}
@@ -1219,7 +1154,7 @@ export const AIChatAssistant: React.FC<AIChatAssistantProps> = ({
         )}
 
         {/* Modular Console Drawer */}
-        {showConsole && (
+        {isAdmin && showConsole && (
           <ChatConsoleDrawer
             logs={consoleLogs}
             onClear={() => setConsoleLogs([])}
@@ -1229,10 +1164,8 @@ export const AIChatAssistant: React.FC<AIChatAssistantProps> = ({
 
         <div className="flex flex-wrap gap-2 text-xs items-center">
           <label className="flex gap-1 items-center"><input type="checkbox" checked={hydrogenOptions.search!==false} onChange={e=>setHydrogenOptions(o=>({...o,search:e.target.checked}))}/>Live search</label>
-          <button type="button" className="border rounded px-2 py-1" onClick={()=>setInspectorOpen(v=>!v)}>JSON Packet Inspector</button>
-          {['/help','/status','/json','/clear','/aethi','/youtube'].map(c=><button type="button" key={c} className="border rounded px-2 py-1" onClick={()=>setInputMessage(c+' ')}>{c}</button>)}
         </div>
-        {inspectorOpen&&<section className="border rounded-xl p-3 space-y-2"><div className="flex justify-between"><span className="font-semibold text-sm">Normalized chat packet</span><button disabled={!packet} onClick={async()=>{try{await navigator.clipboard.writeText(JSON.stringify(packet,null,2));setCopyState('Copied')}catch{setCopyState('Copy unavailable')}}} className="text-xs underline">{copyState||'Copy JSON'}</button></div><pre className="text-xs max-h-64 overflow-auto whitespace-pre-wrap break-all">{packet?JSON.stringify(packet,null,2):'Send a message to inspect its request and response.'}</pre></section>}
+        {isAdmin&&inspectorOpen&&<section className="border rounded-xl p-3 space-y-2"><div className="flex justify-between"><span className="font-semibold text-sm">Normalized chat packet</span><button disabled={!packet} onClick={async()=>{try{await navigator.clipboard.writeText(JSON.stringify(packet,null,2));setCopyState('Copied')}catch{setCopyState('Copy unavailable')}}} className="text-xs underline">{copyState||'Copy JSON'}</button></div><pre className="text-xs max-h-64 overflow-auto whitespace-pre-wrap break-all">{packet?JSON.stringify(packet,null,2):'Send a message to inspect its request and response.'}</pre></section>}
         {/* Input Composer */}
         <form
           onSubmit={(e) => {
@@ -1291,7 +1224,7 @@ export const AIChatAssistant: React.FC<AIChatAssistantProps> = ({
             aria-label="Message to Aethi Copilot"
             value={inputMessage}
             onChange={(e) => setInputMessage(e.target.value)}
-            placeholder="Ask Aethi or attach a .zip, audio, image, PDF, CSV, or code file..."
+            placeholder="Message AethexFlow…"
             className={`w-full py-2.5 px-3 bg-transparent text-sm placeholder-neutral-500 focus:outline-none ${
               isDark ? 'text-white' : 'text-neutral-900'
             }`}

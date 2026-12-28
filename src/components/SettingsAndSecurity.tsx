@@ -59,6 +59,11 @@ export const SettingsAndSecurity: React.FC<SettingsAndSecurityProps> = ({
     clearAuthError,
   } = useAuth();
 
+  const [recoveryCode,setRecoveryCode]=useState('');
+  const [recoveryInfo,setRecoveryInfo]=useState('');
+  useEffect(()=>{setRecoveryCode('');setRecoveryInfo('')},[user?.uid]);
+  const createRecoveryCode=async()=>{try{const d=await api('/api/auth/recovery-key',{});setRecoveryCode(d.recoveryCode);setRecoveryInfo('Save this code privately. Generating another replaces it.')}catch(e:any){setRecoveryInfo(e.message)}};
+
   // General preferences
   const [localDensity, setLocalDensity] = useState<'comfortable' | 'compact'>(density);
   const [prefSavedToast, setPrefSavedToast] = useState<boolean>(false);
@@ -324,7 +329,7 @@ export const SettingsAndSecurity: React.FC<SettingsAndSecurityProps> = ({
             <div className="space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className={`text-base font-bold ${isDark ? 'text-white' : 'text-neutral-900'}`}>
-                  {user ? profile?.displayName || user.displayName || 'Signed-in User' : 'Guest Session (Not Signed In)'}
+                  {user && !user.isGuest ? profile?.displayName || user.displayName || 'Account' : 'Guest session'}
                 </h2>
                 <span
                   className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
@@ -333,20 +338,18 @@ export const SettingsAndSecurity: React.FC<SettingsAndSecurityProps> = ({
                       : 'bg-neutral-800 text-neutral-400 border-neutral-700'
                   }`}
                 >
-                  {user ? (isAdmin ? 'Owner / Admin Account' : 'Cloud Account Active') : 'Browser Only'}
+                  {user && !user.isGuest ? (isAdmin ? 'Owner account' : 'Account active') : 'Guest access'}
                 </span>
               </div>
 
               <p className="text-xs text-neutral-400">
-                {user
-                  ? `Private Account Email: ${user.email || 'Authenticated account'} • Isolated per-user D1 workspace active.`
-                  : 'Sign in to persist AI chat history, saved Workflow DAGs, and tool pins to your private cloud account.'}
+                {user && !user.isGuest ? 'Manage your account and preferences.' : 'Sign in is optional. Your guest session can use AI and browser tools.'}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {user ? (
+            {user && !user.isGuest ? (
               <button
                 type="button"
                 onClick={signOutUser}
@@ -374,6 +377,7 @@ export const SettingsAndSecurity: React.FC<SettingsAndSecurityProps> = ({
           </div>
         </div>
 
+        {user && !user.isGuest && <div className="mt-4 pt-4 border-t border-neutral-500/30 space-y-2"><button type="button" className="px-3 py-2 rounded-lg border border-neutral-500/40 text-sm" onClick={createRecoveryCode}>Generate password recovery code</button>{recoveryCode&&<div className="flex flex-wrap gap-2 items-center"><code className="text-xs break-all select-all">{recoveryCode}</code><button type="button" className="text-xs underline" onClick={()=>navigator.clipboard.writeText(recoveryCode).then(()=>setRecoveryInfo('Copied. Save it privately.')).catch(()=>setRecoveryInfo('Copy it manually.'))}>Copy</button></div>}{recoveryInfo&&<p className="text-xs text-neutral-500">{recoveryInfo}</p>}</div>}
         {authError && (
           <div className="mt-3 p-3 rounded-xl border border-red-500/30 bg-red-950/30 text-red-300 text-xs flex items-center justify-between">
             <span>{authError}</span>
