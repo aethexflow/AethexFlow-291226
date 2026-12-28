@@ -1,4 +1,5 @@
 name = "aethexflowrelease"
+account_id = "fe847e1a7f75069c8a9b3313fe63faf4"
 main = "worker/index.mjs"
 compatibility_date = "2025-09-27"
 [assets]
