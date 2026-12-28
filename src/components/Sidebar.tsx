@@ -51,10 +51,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const isDark = theme === 'dark';
   const { user, authBusy, isAdmin, signOutUser, lockSession } = useAuth();
 
-  const displayName = user?.displayName || 'Local Operator';
+  const displayName = user?.isGuest || !user ? 'Guest' : user.displayName;
   const initials = getInitials(displayName);
 
-  const handleDownloadAethiClient=()=>{const a=document.createElement('a');a.href='/downloads/aethi.py';a.download='aethi.py';a.click();};
 
   const navBtnClass = (isActive: boolean) =>
     `w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all group whitespace-nowrap ${
@@ -90,7 +89,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <aside
-      className={`h-screen flex flex-col justify-between shrink-0 transition-all duration-300 z-30 select-none ${
+      className={`h-full min-h-0 flex flex-col shrink-0 transition-all duration-300 z-30 select-none ${
         isCompact ? 'w-20' : 'w-72'
       } ${
         isDark
@@ -99,7 +98,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       } backdrop-blur-xl`}
     >
       {/* Top Header / Branding */}
-      <div className="p-5 pb-3">
+      <div className="p-5 pb-3 shrink-0">
         <button
           type="button"
           onClick={() => onSelectTab('home')}
@@ -123,20 +122,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
           )}
         </button>
 
-        {/* Download Aethi CTA Button */}
-        {!isCompact && (
-          <button
-            onClick={handleDownloadAethiClient}
-            className="w-full mb-3 py-2 px-3 rounded-xl bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-red-300 hover:text-white text-xs font-bold flex items-center justify-center gap-2 transition-all shadow-sm"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Download Aethi Client</span>
-          </button>
-        )}
       </div>
 
       {/* Navigation Sections */}
-      <nav aria-label="Main workspace navigation" className="flex-1 overflow-y-auto px-3.5 space-y-6">
+      <nav aria-label="Main workspace navigation" className="flex-1 min-h-0 overflow-y-auto px-3.5 space-y-6">
         {/* Core Platform */}
         <div>
           {!isCompact && (
@@ -335,7 +324,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </nav>
 
       {/* Local Vault Account Footer */}
-      <div className={`p-4 border-t ${isDark ? 'border-neutral-800/80 bg-neutral-950/40' : 'border-neutral-200 bg-neutral-50/80'}`}>
+      <div className={`mt-auto shrink-0 p-4 border-t ${isDark ? 'border-neutral-800/80 bg-neutral-950/40' : 'border-neutral-200 bg-neutral-50/80'}`}>
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
@@ -358,13 +347,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   {displayName}
                 </span>
                 <span className="text-[11px] text-neutral-400 truncate">
-                  {isAdmin ? 'Local Operator' : 'Secure Vault User'}
+                  {isAdmin ? 'Owner' : user && !user.isGuest ? 'Account' : 'Guest session'}
                 </span>
               </div>
             )}
           </button>
 
-          {!isCompact && (
+          {!isCompact && user && !user.isGuest && (
             <div className="flex items-center gap-1">
               <button
                 type="button"

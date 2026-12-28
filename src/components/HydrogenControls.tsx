@@ -1,6 +1,7 @@
 import React from 'react';
 export type HydrogenOptions={thinking?:string;temperature?:number;maxOutputTokens?:number;json?:boolean;search?:boolean;urls?:boolean;maps?:boolean;code?:boolean};
 export const isHydrogen=(id:string)=>id==='hydrogen-cf'||id==='hydrogen-google';
+export const displayAIProfile=(id:string)=>id==='auto'?'AethexFlow Auto':id==='hydrogen-cf'?'AethexFlow Cloud':id==='hydrogen-google'?'AethexFlow Advanced':id==='fast-edge'?'AethexFlow Fast':'AethexFlow AI';
 const control='w-full border border-neutral-400/40 rounded-lg bg-transparent px-3 py-2 text-sm';
 export function HydrogenControls({value,onChange}:{value:HydrogenOptions;onChange:(v:HydrogenOptions)=>void}){
  const update=(p:Partial<HydrogenOptions>)=>onChange({...value,...p});
@@ -11,8 +12,8 @@ export function HydrogenControls({value,onChange}:{value:HydrogenOptions;onChang
    <label className="text-xs font-medium">Output tokens (optional)<input className={control} type="number" min="1" step="1" placeholder="Model default" value={value.maxOutputTokens??''} onChange={e=>update({maxOutputTokens:e.target.value===''?undefined:Number(e.target.value)})}/></label>
   </div>
   <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs">
-   {(['json','search','urls','maps','code'] as const).map((k,i)=><label className="flex items-center gap-2" key={k}><input type="checkbox" checked={!!value[k]}  onChange={e=>update({[k]:e.target.checked})}/>{['JSON output','Google Search','URL context','Maps','Cloud code execution'][i]}</label>)}
+   {(['json','search','urls','maps','code'] as const).map((k,i)=><label className="flex items-center gap-2" key={k}><input type="checkbox" checked={!!value[k]}  onChange={e=>update({[k]:e.target.checked})}/>{['JSON output','Web search','URL context','Maps','Cloud code execution'][i]}</label>)}
   </div>
-  <p className="text-xs opacity-60">Cloud tools run only when selected. JSON plus tools uses a grounded first pass and a structured second pass. Model access, features, and token limits depend on the configured provider.</p>
+  <p className="text-xs opacity-60">Select the tools you want to use with your request.</p>
  </div>
 }
