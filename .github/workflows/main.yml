@@ -1,4 +1,4 @@
-name: AethexFlow Production
+name: aethexflowrelease
 on:
   push:
     branches: [main]
