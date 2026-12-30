@@ -9,7 +9,7 @@ not_found_handling = "single-page-application"
 run_worker_first = ["/api/*", "/aethi/*"]
 [vars]
 APP_VERSION = "1.0.0"
-CF_HYDROGEN_MODEL = "google/gemini-4-hydrogen"
+CF_HYDROGEN_MODEL = "@cf/google/gemini-4-hydrogen"
 GOOGLE_HYDROGEN_MODEL = "gemini-4-hydrogen"
 HYDROGEN_CF_ENABLED = "true"
 HYDROGEN_GOOGLE_ENABLED = "true"
@@ -30,9 +30,6 @@ binding = "DB"
 database_name = "aethexflow-studio"
 database_id = "cf92b595-7d1b-411d-8404-3410bc2fd387"
 migrations_dir = "migrations"
-
-[triggers]
-crons = ["* * * * *", "0 * * * *"]
 
 [ai]
 binding = "AI"
