@@ -1,4 +1,6 @@
 const fields={
+ 'providers.workers_ai.model':['WORKERS_AI_MODEL',/^@(?:cf|hf)\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/],
+ 'providers.workers_ai.enabled':['WORKERS_AI_ENABLED',null],
  'providers.hydrogen_cf.model':['CF_HYDROGEN_MODEL',/^google\/[A-Za-z0-9._-]+$/],
  'providers.hydrogen_google.model':['GOOGLE_HYDROGEN_MODEL',/^(?:models\/)?[A-Za-z0-9._-]+$/],
  'providers.image.model':['GOOGLE_IMAGE_MODEL',/^[A-Za-z0-9._-]+$/],
@@ -33,3 +35,4 @@ export async function configuredProviders(env){
  }
  return e;
 }
+

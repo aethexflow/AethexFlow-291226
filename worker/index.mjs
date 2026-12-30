@@ -11,6 +11,7 @@ import {getConfig,saveSettings,adminModels,dispatchAdmin,autoFix} from './admin.
 import {configuredProviders,validateProviderSetting} from './provider-config.mjs';
 import {mediaProfiles,startMedia,refreshMedia,listMedia,removeMedia,cancelMedia,serveMedia,processMediaJobs} from './media.mjs';
 import { hydrogenProfiles, isHydrogenRoute, runHydrogen, listGoogleModels, HydrogenError } from './hydrogen.mjs';
+import {workersAIProfile, runWorkersAI} from './workers-ai.mjs';
 const enc = new TextEncoder();
 const random = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), x=>x.toString(16).padStart(2,'0')).join('');
 const hex = b => Array.from(new Uint8Array(b), x=>x.toString(16).padStart(2,'0')).join('');
@@ -79,13 +80,15 @@ async function commands(req,e,path,b){const db=e.DB,t=req.headers.get('Authoriza
 async function cloud(e,messages,extra={}){if(!available(e))reject(503,'No cloud AI provider configured');let base;try{base=new URL(e.AI_BASE_URL)}catch{reject(503,'Invalid AI provider URL')}if(base.protocol!=='https:')reject(503,'Cloud AI requires HTTPS');const response=await fetch(base.href.replace(/\/$/,'')+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+e.AI_API_KEY},body:JSON.stringify({model:e.AI_MODEL,messages,...extra}),signal:AbortSignal.timeout(90000),redirect:'error'});if(!response.ok)reject(502,'Configured AI provider returned HTTP '+response.status);const v=await response.json(),text=v.choices?.[0]?.message?.content;if(typeof text!=='string'||!text.trim())reject(502,'AI provider returned no text');return text;}
 async function effectiveEnv(e){
  const configured=await configuredProviders(e),cfg=await getConfig(e.DB);
- if(cfg.cloudDisabled===true){configured.CLOUD_DISABLED='true';configured.HYDROGEN_CF_ENABLED='false';configured.HYDROGEN_GOOGLE_ENABLED='false';configured.GOOGLE_IMAGE_ENABLED='false';configured.GOOGLE_VIDEO_ENABLED='false';}
+ if(cfg.cloudDisabled===true){configured.CLOUD_DISABLED='true';configured.WORKERS_AI_ENABLED='false';configured.HYDROGEN_CF_ENABLED='false';configured.HYDROGEN_GOOGLE_ENABLED='false';configured.GOOGLE_IMAGE_ENABLED='false';configured.GOOGLE_VIDEO_ENABLED='false';}
  return configured;
 }
 async function websiteAI(e,params,route='auto',charge=null){
+ if(route==='workers-ai')return runWorkersAI(e,params);
  if(route==='fast-edge'){if(params.planSchema)reject(422,'A native structured-output provider is required for this operation');const msgs=[{role:'system',content:params.system||'You are Aethi.'},...(params.history||[]),{role:'user',content:params.message}];if(params.attachments?.length)reject(422,'Use a Hydrogen route for native attachments');return {text:await cloud(e,msgs,params.options?.maxOutputTokens?{max_tokens:params.options.maxOutputTokens}:{}),engine:'fast-edge',model:e.AI_MODEL};}
  const choices=hydrogenProfiles(e).filter(p=>p.available);
  if(route!=='auto')return runHydrogen(e,route,params);
+ if(workersAIProfile(e).available){try{return await runWorkersAI(e,params)}catch(err){if(!(err instanceof HydrogenError)||![422,502,503,504].includes(err.status)||!choices.length)throw err;if(charge)await charge();}}
  const preferred=choices.find(p=>p.id==='hydrogen-cf')||choices[0];
  if(preferred){try{return await runHydrogen(e,preferred.id,params)}catch(err){const other=choices.find(p=>p.id!==preferred.id);if(other&&charge&&err instanceof HydrogenError&&[502,503,504].includes(err.status)){await charge();return runHydrogen(e,other.id,params);}throw err;}}
  if(available(e))return websiteAI(e,params,'fast-edge');
@@ -153,7 +156,7 @@ async function runChat(e,uid,b,reserved=false,active=async()=>true,jobId=crypto.
 
 async function handle(req,e,ctx){const u=new URL(req.url),path=u.pathname,method=req.method,db=e.DB;
  if(!path.startsWith('/api/')&&!path.startsWith('/aethi/'))return e.ASSETS.fetch(req);
- if(path==='/api/public/status'&&method==='GET'){const cfg=db?await getConfig(db):{};const live=db?await effectiveEnv(e):e;return json({website:true,maintenance:cfg.maintenanceMode===true,aiConfigured:hydrogenProfiles(live).some(x=>x.available)||available(live),mediaConfigured:mediaProfiles(live).some(x=>x.available),databaseConfigured:Boolean(db)});}
+ if(path==='/api/public/status'&&method==='GET'){const cfg=db?await getConfig(db):{};const live=db?await effectiveEnv(e):e;return json({website:true,maintenance:cfg.maintenanceMode===true,aiConfigured:workersAIProfile(live).available||hydrogenProfiles(live).some(x=>x.available)||available(live),mediaConfigured:mediaProfiles(live).some(x=>x.available),databaseConfigured:Boolean(db)});}
  if(path==='/api/health')return json({ok:true,version:e.APP_VERSION||'1.0.0',runtime:'cloudflare-worker'});
  if(path==='/api/agent/latest'||path==='/api/v1/aethi/releases/current'){let release=null;try{const obj=await e.ASSETS_BUCKET?.get('releases/latest.json');if(obj)release=await obj.json()}catch{}if(!release&&db){try{const r=await getCurrentRelease(db,'aethi');release={version:r.version,url:r.download_url,sha256:r.sha256,signature:r.signature,minCompatible:r.min_compatible,changelog:r.changelog,format:'python-source',signed:Boolean(r.signature)};}catch{}}const url=release?.url;return json(typeof url==='string'&&(url.startsWith('/')&&!url.startsWith('//')||/^https:\/\//.test(url))?release:{version:e.APP_VERSION||'1.0.0',url:'/downloads/aethi.py',format:'python-source',signed:false});}
  if(path==='/api/connectors/oauth/callback'&&method==='GET'&&db)return oauthCallback(e,u);
@@ -243,8 +246,8 @@ async function handle(req,e,ctx){const u=new URL(req.url),path=u.pathname,method
  if(path==='/api/media/download'&&method==='GET')return serveMedia(e,uid,String(u.searchParams.get('id')||''),req);
  if(path==='/api/ai-studio/generate'&&method==='POST')return json(await runStudio(e,uid,b));
  if(path==='/api/providers'){
- const d=await deviceFor(db,uid),hp=hydrogenProfiles(e);
- return json({activeLanesCount:Number(online(d))+Number(available(e))+hp.filter(p=>p.available).length,liveCloudReady:available(e)||hp.some(p=>p.available),profiles:[{id:'auto',label:'Website AI (automatic)',description:'Owner-configured website AI; desktop remains the local executor',available:available(e)||hp.some(p=>p.available)},{id:'fast-edge',label:'Configured cloud AI',description:'Optional owner-provided API',available:available(e)},...hp]});
+ const d=await deviceFor(db,uid),hp=hydrogenProfiles(e),wp=workersAIProfile(e),ready=available(e)||wp.available||hp.some(p=>p.available);
+ return json({activeLanesCount:Number(online(d))+Number(available(e))+Number(wp.available)+hp.filter(p=>p.available).length,liveCloudReady:ready,profiles:[{id:'auto',label:'Website AI (automatic)',description:'Owner-configured website AI; desktop remains the local executor',available:ready},wp,{id:'fast-edge',label:'Configured cloud AI',description:'Optional owner-provided API',available:available(e)},...hp]});
  }
  if(path==='/api/chat'&&method==='POST')return json(await runChat(e,uid,b));
  if(path==='/api/chat/complete'&&method==='POST'){const c=await one(db,'SELECT * FROM af_commands WHERE uid=? AND id=? AND kind=\'chat\'',uid,String(b.command_id));if(!c)reject(404,'Command not found');if(c.status!=='completed')reject(409,'Aethi chat not complete');const p=await readPayload(e,c.payload),r=await readPayload(e,c.result);if(!r?.text)reject(502,'Aethi website inference returned no text');if(!r.saved){const result=await saveChat(db,uid,p.thread_id,p.message,r.text,c.id);await run(db,'UPDATE af_commands SET result=? WHERE id=?',await storePacket(e,uid,c.id+'-saved','result',{...r,saved:result}),c.id);return json(result);}return json(r.saved);}
@@ -252,7 +255,7 @@ async function handle(req,e,ctx){const u=new URL(req.url),path=u.pathname,method
  if(path==='/api/chat/thread'){const id=String(u.searchParams.get('thread_id')||'');if(method==='DELETE'){await db.batch([db.prepare('DELETE FROM af_chat_meta WHERE uid=? AND thread=?').bind(uid,id),db.prepare('DELETE FROM af_messages WHERE uid=? AND thread=?').bind(uid,id),db.prepare('DELETE FROM af_threads WHERE uid=? AND id=?').bind(uid,id)]);return json({deleted:true});}const t=await one(db,'SELECT * FROM af_threads WHERE uid=? AND id=?',uid,id);return json({ok:Boolean(t),title:t?.title||null,aethi_synced:Boolean(t?.synced),messages:(await rows(db,'SELECT m.id,m.role,m.content,m.created AS created_at,x.engine,x.model,x.metadata FROM af_messages m LEFT JOIN af_chat_meta x ON x.uid=m.uid AND x.thread=m.thread AND x.message_id=m.id WHERE m.uid=? AND m.thread=? AND m.created>=? ORDER BY m.created',uid,id,now()-retention(e)*3600000)).map(({metadata,...m})=>({...m,...(parse(metadata)||{})}))});}
  if(path==='/api/chat/title'&&method==='POST'){await run(db,'UPDATE af_threads SET title=? WHERE uid=? AND id=?',String(b.title||'Chat').slice(0,100),uid,String(b.thread_id||b.threadId));return json({ok:true});}
  if(path==='/api/chat/transfer-aethi'&&method==='POST'){const d=await device(),ts=await rows(db,'SELECT id,title FROM af_threads WHERE uid=? AND (?=\'\' OR id=?)',uid,String(b.thread_id||''),String(b.thread_id||''));const ids=[];let count=0;for(const t of ts){const msgs=await rows(db,'SELECT id,role,content,created FROM af_messages WHERE uid=? AND thread=? ORDER BY created',uid,t.id);ids.push(await queue(db,uid,d,'chat_save',{thread_id:t.id,title:t.title,messages:msgs},e));count+=msgs.length;}return json({ok:true,transferredMessages:count,transferredThreads:ts.length,commandIds:ids,envelopes:[],threadsExported:[],timestamp:new Date().toISOString()});}
- if(path==='/api/translate'||path==='/api/vision/analyze'||path==='/api/stt/transcribe'){const kind=path.includes('translate')?'translate':path.includes('vision')?'vision':'stt';if(isHydrogenRoute(b.providerProfile)||!b.providerProfile||b.providerProfile==='auto'){
+ if(path==='/api/translate'||path==='/api/vision/analyze'||path==='/api/stt/transcribe'){const kind=path.includes('translate')?'translate':path.includes('vision')?'vision':'stt';if(isHydrogenRoute(b.providerProfile)||b.providerProfile==='workers-ai'||!b.providerProfile||b.providerProfile==='auto'){
   if(kind==='stt'&&!req.headers.get('Content-Type')?.includes('application/json')){const f=await req.formData(),a=f.get('audio');if(!a||typeof a==='string')reject(400,'Audio required');const arr=new Uint8Array(await a.arrayBuffer());let out='';for(let i=0;i<arr.length;i+=8192)out+=String.fromCharCode(...arr.subarray(i,i+8192));b={dataBase64:btoa(out),mimeType:a.type,fileName:a.name};}
   await throttle(db,'hydrogen:'+uid,60);
   const instructions=kind==='translate'?'Translate faithfully into '+String(b.targetLang||'English')+'. Return the translation only.\n'+String(b.text||''):kind==='vision'?String(b.prompt||'Analyze the image accurately and describe visible evidence.'):'Transcribe this audio faithfully, retaining its original language.';
@@ -262,7 +265,7 @@ async function handle(req,e,ctx){const u=new URL(req.url),path=u.pathname,method
   return json({...result,ok:true,...(kind==='translate'?{translatedText:result.text,detectedSource:b.sourceLang||'Auto'}:kind==='vision'?{analysis:result.text}:{text:result.text})});
  }if(kind==='stt'&&!req.headers.get('Content-Type')?.includes('application/json')){const f=await req.formData(),a=f.get('audio');if(!a||typeof a==='string')reject(400,'Audio required');const arr=new Uint8Array(await a.arrayBuffer());let out='';for(let i=0;i<arr.length;i+=8192)out+=String.fromCharCode(...arr.subarray(i,i+8192));b={dataBase64:btoa(out),mimeType:a.type,fileName:a.name};}return json({ok:true,pending:true,command_id:await queue(db,uid,await deviceFor(db,uid),kind,b,e)});}
  if(path==='/api/hydrogen/plan'&&method==='POST'){
-  if(!isHydrogenRoute(b.providerProfile)&&b.providerProfile!=='auto')reject(400,'Select a website AI provider');
+  if(!isHydrogenRoute(b.providerProfile)&&b.providerProfile!=='workers-ai'&&b.providerProfile!=='auto')reject(400,'Select a website AI provider');
   await throttle(db,'hydrogen:'+uid,60);
   const schema={type:'OBJECT',properties:{steps:{type:'ARRAY',items:{type:'OBJECT',properties:{action:{type:'STRING',enum:['sleep','env_scan','file_list','media_transcode','video_render']},seconds:{type:'NUMBER'},path:{type:'STRING'},input:{type:'STRING'},output:{type:'STRING'},preset:{type:'STRING',enum:['720p','1080p']}},required:['action']}}},required:['steps']};
   const policy=await plannerPolicy(e),lab=await tuning(e,'planner');await reserve(e,uid,'ai');
@@ -288,7 +291,7 @@ async function handle(req,e,ctx){const u=new URL(req.url),path=u.pathname,method
   const d=await deviceFor(db,uid),cfg=await getConfig(db),storage=await one(db,'SELECT COUNT(*) AS count FROM af_blob_meta');
   const fileStatus={workerFunctions:true,wrangler:true,headers:false,robots:false,manifest:false,redirects:false};
   if(e.ASSETS?.fetch)for(const [k,file] of [['robots','/robots.txt'],['manifest','/manifest.webmanifest']]){try{const r=await e.ASSETS.fetch(new Request(u.origin+file));fileStatus[k]=r.ok&&!(r.headers.get('content-type')||'').includes('text/html');}catch{}}
-  return json({ok:true,version:e.APP_VERSION||'1.0.0',aiConfigured:available(e)||hydrogenProfiles(e).some(p=>p.available),geminiConfigured:hydrogenProfiles(e).some(p=>p.available),hydrogen:hydrogenProfiles(e),media:mediaProfiles(e),d1Bound:true,deviceOnline:online(d),cloudflareFiles:fileStatus,maintenanceMode:cfg.maintenanceMode===true,storageObjects:storage.count,timestamp:new Date().toISOString()});
+  return json({ok:true,version:e.APP_VERSION||'1.0.0',aiConfigured:available(e)||workersAIProfile(e).available||hydrogenProfiles(e).some(p=>p.available),geminiConfigured:hydrogenProfiles(e).some(p=>p.available),hydrogen:hydrogenProfiles(e),media:mediaProfiles(e),d1Bound:true,deviceOnline:online(d),cloudflareFiles:fileStatus,maintenanceMode:cfg.maintenanceMode===true,storageObjects:storage.count,timestamp:new Date().toISOString()});
  }
  if(path.startsWith('/api/admin/')||path==='/api/owner/auto-fix'){
   if(user.role!=='operator')reject(403,'Owner account required');
@@ -309,3 +312,4 @@ async function handle(req,e,ctx){const u=new URL(req.url),path=u.pathname,method
  }
  reject(404,'Endpoint not found');}
 export default {async fetch(req,e,ctx){try{return await handle(req,e,ctx)}catch(err){if(err instanceof Failure||err instanceof HydrogenError)return json({ok:false,error:err.message},err.status);console.error('Request failed',err?.name);return json({ok:false,error:'Service operation failed. Check server configuration.'},500);}},async scheduled(event,e){const configured=await effectiveEnv(e);await Promise.all([processMediaJobs(configured),processAI(configured,(env,uid,kind,b,active,id)=>kind==='chat'?runChat(env,uid,b,true,active,id):runStudio(env,uid,b,true))]);if(!event?.cron||event.cron==='0 * * * *'||(event.cron==='* * * * *'&&new Date(event.scheduledTime).getUTCMinutes()===0))await prune(e)}};
+

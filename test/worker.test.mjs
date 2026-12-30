@@ -193,3 +193,26 @@ test('guest chat dispatches without sign-in, owner stays private, recovery code 
  assert.equal((await http('/api/auth/reset',{method:'POST',body:{username:'recovery-member',recoveryCode:key.data.recoveryCode,passkey:'Another-passphrase-789'}})).status,400);
  assert.equal((await http('/api/auth/login',{method:'POST',body:{username:'recovery-member',passkey:'New-passphrase-456'}})).status,200);
 });
+
+test('automatic chat uses owner-configured Workers AI and reports missing live sources',async()=>{
+ const guest=await http('/api/auth/guest',{method:'POST',body:{},ip:'10.8.0.1'});
+ let request;
+ env.WORKERS_AI_MODEL='@cf/google/gemma-4-26b-a4b-it';
+ env.AI={run:async(model,input)=>{request={model,input};return {response:'Hello from Workers AI'};}};
+ try {
+  const profiles=await http('/api/providers',{cookie:guest.cookie});
+  assert.equal(profiles.data.profiles.find(p=>p.id==='workers-ai').available,true);
+  const reply=await http('/api/chat',{method:'POST',cookie:guest.cookie,body:{message:'Hello',providerProfile:'auto',threadId:'workers-ai-test',hydrogenOptions:{search:true}}});
+  assert.equal(reply.status,200);assert.equal(reply.data.text,'Hello from Workers AI');assert.equal(reply.data.engine,'workers-ai');
+  assert.equal(request.model,env.WORKERS_AI_MODEL);assert(Array.isArray(request.input.messages));
+  assert.match(reply.data.searchNote,/No live citations/);
+  const history=await http('/api/chat/thread?thread_id=workers-ai-test',{cookie:guest.cookie});
+  assert.equal(history.data.messages.at(-1).content,'Hello from Workers AI');
+  const pending=[];
+  const queued=await worker.fetch(new Request('https://test.invalid/api/ai/jobs',{method:'POST',headers:{Cookie:guest.cookie,'Content-Type':'application/json'},body:JSON.stringify({kind:'chat',input:{message:'Async hello',providerProfile:'auto',threadId:'workers-async'}})}),env,{waitUntil:p=>pending.push(p)});
+  assert.equal(queued.status,202);const job=(await queued.json()).job;await Promise.all(pending);
+  const result=await http('/api/ai/jobs?id='+job.id,{cookie:guest.cookie});
+  assert.equal(result.data.job.status,'completed');assert.equal(result.data.job.result.text,'Hello from Workers AI');
+ } finally {delete env.WORKERS_AI_MODEL;delete env.AI;}
+});
+
