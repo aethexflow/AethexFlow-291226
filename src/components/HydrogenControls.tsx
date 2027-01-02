@@ -1,7 +1,7 @@
 import React from 'react';
 export type HydrogenOptions={thinking?:string;temperature?:number;maxOutputTokens?:number;json?:boolean;search?:boolean;urls?:boolean;maps?:boolean;code?:boolean};
 export const isHydrogen=(id:string)=>id==='hydrogen-cf'||id==='hydrogen-google';
-export const displayAIProfile=(id:string)=>id==='auto'?'AethexFlow Auto':id==='hydrogen-cf'?'AethexFlow Cloud':id==='hydrogen-google'?'AethexFlow Advanced':id==='fast-edge'?'AethexFlow Fast':'AethexFlow AI';
+export const displayAIProfile=(id:string)=>id==='auto'?'AethexFlow Auto':id==='workers-ai'?'AethexFlow Cloud':id==='hydrogen-cf'?'AethexFlow Cloud (legacy)':id==='hydrogen-google'?'AethexFlow Advanced':id==='fast-edge'?'AethexFlow Fast':'AethexFlow AI';
 const control='w-full border border-neutral-400/40 rounded-lg bg-transparent px-3 py-2 text-sm';
 export function HydrogenControls({value,onChange}:{value:HydrogenOptions;onChange:(v:HydrogenOptions)=>void}){
  const update=(p:Partial<HydrogenOptions>)=>onChange({...value,...p});
@@ -17,3 +17,4 @@ export function HydrogenControls({value,onChange}:{value:HydrogenOptions;onChang
   <p className="text-xs opacity-60">Select the tools you want to use with your request.</p>
  </div>
 }
+

@@ -9,19 +9,8 @@ not_found_handling = "single-page-application"
 run_worker_first = ["/api/*", "/aethi/*"]
 [vars]
 APP_VERSION = "1.0.0"
-CF_HYDROGEN_MODEL = "google/gemini-4-hydrogen"
-GOOGLE_HYDROGEN_MODEL = "gemini-4-hydrogen"
-HYDROGEN_CF_ENABLED = "true"
-HYDROGEN_GOOGLE_ENABLED = "true"
-GOOGLE_IMAGE_MODEL = "gemini-nano-banana-3"
-GOOGLE_VIDEO_MODEL = "gemini-omni-1.2-flash"
-GOOGLE_IMAGE_ENABLED = "true"
-GOOGLE_VIDEO_ENABLED = "true"
-MEDIA_REQUESTS_PER_10MIN = "8"
-MEDIA_GLOBAL_REQUESTS_PER_10MIN = "40"
-CHAT_RETENTION_HOURS = "24"
-AI_USER_DAILY_UNITS = "100"
-AI_GLOBAL_DAILY_UNITS = "1000"
+WORKERS_AI_MODEL = "@cf/google/gemma-4-26b-a4b-it"
+WORKERS_AI_ENABLED = "true"
 # Enable only when the selected provider model supports background Interactions.
 GOOGLE_MEDIA_BACKGROUND = "false"
 ALLOW_REGISTRATION = "true"
@@ -31,6 +20,13 @@ database_name = "aethexflow-studio"
 database_id = "cf92b595-7d1b-411d-8404-3410bc2fd387"
 migrations_dir = "migrations"
 
+#<<<<<<< fix/free-plan-deploy-no-cron
+#=======
+#[triggers]
+# One trigger: job processing every minute, retention cleanup once per UTC hour.
+#crons = ["* * * * *"]
+
+#>>>>>>> main
 [ai]
 binding = "AI"
 
@@ -38,3 +34,4 @@ binding = "AI"
 # [[r2_buckets]]
 # binding = "ASSETS_BUCKET"
 # bucket_name = "aethexflow-assets"
+
